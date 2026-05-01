@@ -2,6 +2,7 @@ import os
 from antlr4 import *
 from taidl.antlr4 import IDLV2Lexer, IDLV2Parser, IDLV2Visitor
 from .template_loader import get_backend_template_loader
+from .alpha_utils import buffer_name_to_alpha_op
 
 
 class RewriteRuleVisitor(IDLV2Visitor):
@@ -14,8 +15,9 @@ class RewriteRuleVisitor(IDLV2Visitor):
         'shift_left': 'shift-left', 'shift_right_logical': 'shift-right-logical',
     }
 
-    def __init__(self):
+    def __init__(self, input_alpha_ops=None):
         super().__init__()
+        self.input_alpha_ops = input_alpha_ops or []
         self.pattern_stack = []
         self.variable_counter = 0
         self.input_variables = {}
@@ -62,7 +64,10 @@ class RewriteRuleVisitor(IDLV2Visitor):
                     param_num = int(operand_info[0][0])
                     var = self.get_next_variable()
                     self.parameter_variables[param_num] = var
-                    self.variable_definitions[lhs_name] = var
+                    if param_num < len(self.input_alpha_ops):
+                        self.variable_definitions[lhs_name] = f"({self.input_alpha_ops[param_num]} {var})"
+                    else:
+                        self.variable_definitions[lhs_name] = var
                     return var
 
         operand_patterns = []
@@ -152,7 +157,7 @@ class RewriteRuleVisitor(IDLV2Visitor):
             return (value_text, value_type)
 
 
-def extract_pattern_from_semantics(semantics_text):
+def extract_pattern_from_semantics(semantics_text, input_alpha_ops=None):
     try:
         input_stream = InputStream(semantics_text)
         lexer = IDLV2Lexer(input_stream)
@@ -160,7 +165,7 @@ def extract_pattern_from_semantics(semantics_text):
         parser = IDLV2Parser(stream)
         tree = parser.module()
 
-        visitor = RewriteRuleVisitor()
+        visitor = RewriteRuleVisitor(input_alpha_ops)
         pattern = visitor.visit(tree)
         parameter_vars = visitor.get_parameter_variables()
 
@@ -172,7 +177,8 @@ def extract_pattern_from_semantics(semantics_text):
 
 def generate_rewrite_rule(metadata, templates):
     """Generate a single rewrite rule using template"""
-    lhs_pattern, parameter_vars = extract_pattern_from_semantics(metadata.semantics)
+    input_alpha_ops = [buffer_name_to_alpha_op(inp[0]) for inp in metadata.instr_inputs]
+    lhs_pattern, parameter_vars = extract_pattern_from_semantics(metadata.semantics, input_alpha_ops)
     kebab_name = metadata.name.replace('_', '-')
 
     # Fallback for unparseable semantics
@@ -187,8 +193,10 @@ def generate_rewrite_rule(metadata, templates):
             rhs=f"({kebab_name} ?args)"
         )
 
-    # Generate RHS with or without _? suffix
-    rhs = f"({kebab_name}_? {' '.join(parameter_vars)})" if metadata.has_comp_attrs else f"({kebab_name} {' '.join(parameter_vars)})"
+    # Generate RHS with or without _? suffix, then wrap result with output-buffer alpha
+    raw_rhs = f"({kebab_name}_? {' '.join(parameter_vars)})" if metadata.has_comp_attrs else f"({kebab_name} {' '.join(parameter_vars)})"
+    out_alpha = buffer_name_to_alpha_op(metadata.instr_outputs[0][0])
+    rhs = f"({out_alpha} {raw_rhs})"
 
     # Calculate padding to align the '=>' at column 20
     padding = ' ' * (19 - len(kebab_name))

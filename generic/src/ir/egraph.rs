@@ -6,6 +6,8 @@ use crate::ir::dtype::Dtype;
 pub enum TensorOp {
     // ISA instructions
 {{ISA_ENUM_VARIANTS}}
+    // Alpha bridge operators
+{{ALPHA_ENUM_VARIANTS}}
     // IR operators
     OpAdd([Id; 2]),
     OpBitcvt([Id; 1]),
@@ -35,6 +37,7 @@ impl TensorOp {
     pub fn num_children(&self) -> usize {
         match self {
 {{ISA_NUM_CHILDREN_MATCH_ARMS}}
+{{ALPHA_NUM_CHILDREN_MATCH_ARMS}}
             TensorOp::OpAdd(..) => 2,
             TensorOp::OpBitcvt(..) => 1,
             TensorOp::OpBroadcast(..) => 1,
@@ -105,6 +108,7 @@ impl Language for TensorOp {
     fn children(&self) -> &[Id] {
         match self {
 {{ISA_CHILDREN_MATCH_ARMS}}
+{{ALPHA_CHILDREN_MATCH_ARMS}}
             TensorOp::OpAdd(ids) => LanguageChildren::as_slice(ids),
             TensorOp::OpBitcvt(ids) => LanguageChildren::as_slice(ids),
             TensorOp::OpBroadcast(_, ids) => LanguageChildren::as_slice(ids),
@@ -132,6 +136,7 @@ impl Language for TensorOp {
     fn children_mut(&mut self) -> &mut [Id] {
         match self {
 {{ISA_CHILDREN_MUT_MATCH_ARMS}}
+{{ALPHA_CHILDREN_MUT_MATCH_ARMS}}
             TensorOp::OpAdd(ids) => LanguageChildren::as_mut_slice(ids),
             TensorOp::OpBitcvt(ids) => LanguageChildren::as_mut_slice(ids),
             TensorOp::OpBroadcast(_, ids) => LanguageChildren::as_mut_slice(ids),
@@ -164,6 +169,7 @@ impl FromOp for TensorOp {
     fn from_op(op: &str, children: Vec<Id>) -> Result<Self, Self::Error> {
         match op {
 {{ISA_FROM_OP_MATCH_ARMS}}
+{{ALPHA_FROM_OP_MATCH_ARMS}}
             op if op == "add" && <[Id; 2] as LanguageChildren>::can_be_length(children.len()) => {
                 let children = <[Id; 2] as LanguageChildren>::from_vec(children);
                 Ok(TensorOp::OpAdd(children))
@@ -285,6 +291,7 @@ impl std::fmt::Display for TensorOp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
 {{ISA_DISPLAY_MATCH_ARMS}}
+{{ALPHA_DISPLAY_MATCH_ARMS}}
             TensorOp::OpAdd(_) => write!(f, "add"),
             TensorOp::OpBitcvt(_) => write!(f, "bitcvt"),
             TensorOp::OpBroadcast(data, _) => write!(f, "broadcast[dims='{}']", data),
@@ -337,13 +344,15 @@ impl PartialEq for TensorInfo {
 impl Analysis<TensorOp> for TensorInfo {
     type Data = TensorInfo;
 
-    fn make(_egraph: &mut EGraph<TensorOp, Self>, enode: &TensorOp) -> Self::Data {
-        let mut data = TensorInfo::default();
-        data.is_const = match enode {
-            TensorOp::DetectedConst(_) => true,
-            _ => false,
-        };
-        data
+    fn make(egraph: &mut EGraph<TensorOp, Self>, enode: &TensorOp) -> Self::Data {
+        match enode {
+            TensorOp::DetectedConst(_) => TensorInfo {
+                is_const: true,
+                ..TensorInfo::default()
+            },
+{{ALPHA_ANALYSIS_MATCH_ARM}}
+            _ => TensorInfo::default(),
+        }
     }
 
     // TODO: ensure that the two eclasses have the same shape

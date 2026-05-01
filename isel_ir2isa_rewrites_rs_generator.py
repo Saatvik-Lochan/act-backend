@@ -35,12 +35,37 @@ class RustGeneratorVisitor(IDLV2Visitor):
 
     def visitInstruction(self, ctx):
         lhs_name = ctx.IDENTIFIER().getText()
+        op_name = ctx.OPERATION().getText()
         result_type_info = self.visit(ctx.result_type())
         lhs_type, lhs_shape = result_type_info
 
         is_root = ctx.ROOT() is not None
 
         self._extract_comp_attrs_from_text(lhs_shape)
+
+        if op_name == 'parameter':
+            raw_assignment = {
+                'lhs': f'{lhs_name}_raw',
+                'dtype': lhs_type,
+                'shape': lhs_shape,
+                'operands': []
+            }
+            self.variable_definitions[raw_assignment['lhs']] = len(self.assignments)
+            self.assignments.append(raw_assignment)
+
+            alpha_assignment = {
+                'lhs': lhs_name,
+                'dtype': lhs_type,
+                'shape': lhs_shape,
+                'operands': [raw_assignment['lhs']]
+            }
+            self.variable_definitions[lhs_name] = len(self.assignments)
+            self.assignments.append(alpha_assignment)
+
+            if is_root:
+                self.root_assignment = alpha_assignment
+
+            return alpha_assignment
 
         operand_names = []
         if ctx.operands():

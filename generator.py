@@ -20,6 +20,7 @@ from .isel_applier_rs_generator import generate_applier_file
 from .malloc_act_malloc_cc_generator import generate_act_malloc_file
 from .isel_ir2isa_rewrites_txt_generator import generate_ir2isa_rewrites_txt_file
 from .isel_ir2isa_rewrites_rs_generator import generate_ir2isa_rewrites_rs_file
+from .isel_alpha_rs_generator import generate_alpha_rs_file
 
 
 def generate_backend(accelerator_name: str, instructions: List, data_models: List,
@@ -59,11 +60,14 @@ def generate_backend(accelerator_name: str, instructions: List, data_models: Lis
     generate_buffer_rs_file(backend_gen_dir, instructions, data_models)
     print(f"Generated buffer.rs")
 
-    generate_egraph_rs_file(backend_gen_dir, instructions)
+    generate_egraph_rs_file(backend_gen_dir, instructions, data_models)
     print(f"Generated egraph.rs")
 
     generate_applier_file(backend_gen_dir, instructions)
     print(f"Generated applier.rs")
+
+    generate_alpha_rs_file(backend_gen_dir, data_models)
+    print(f"Generated alpha.rs")
 
     # Generate C++ malloc files
     generate_globals_file(backend_gen_dir, data_models)
